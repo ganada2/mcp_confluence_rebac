@@ -1,0 +1,11 @@
+p, CFR 101, space:*, *
+p, CFR 202, space:SPACE_A, read
+p, CFR 202, space:SPACE_A, search
+p, CFR 202, space:SPACE_A, write
+p, CFR 303, space:SPACE_B, read
+p, CFR 303, space:SPACE_B, search
+p, CFR 303, space:SPACE_B, write
+
+g, admin, CFR 101
+g, user_a, CFR 202
+g, user_b, CFR 303

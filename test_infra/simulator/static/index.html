@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mcp_atlassian_confluence_ReBAC — Request Pipeline</title>
+  <style>
+    :root {
+      --bg: #F3F4F6;
+      --card: #FFFFFF;
+      --line: #E5E7EB;
+      --text: #111827;
+      --muted: #6B7280;
+      --green: #22C55E;
+      --green-soft: #DCFCE7;
+      --red: #EF4444;
+      --red-soft: #FEE2E2;
+      --amber: #F59E0B;
+      --amber-soft: #FEF3C7;
+      --blue: #3B82F6;
+      --blue-soft: #DBEAFE;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      background-image: radial-gradient(#D1D5DB 1px, transparent 1px);
+      background-size: 18px 18px;
+      color: var(--text);
+      font-family: Pretendard, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    button { font-family: inherit; }
+
+    /* ---------- Header ---------- */
+    .header {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .brand small { color: var(--muted); font-weight: 500; font-size: 12px; }
+    .seg { display: inline-flex; background: #F3F4F6; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+    .seg-label { font-size: 11px; color: var(--muted); font-weight: 600; margin-right: 6px; }
+    .seg button {
+      border: none; background: transparent; padding: 5px 11px; border-radius: 7px;
+      font-size: 12px; color: #4B5563; cursor: pointer; font-weight: 500;
+    }
+    .seg button.on { background: #fff; color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .header .spacer { flex: 1; }
+    .header a { color: var(--blue); text-decoration: none; font-size: 12px; font-weight: 600; }
+
+    /* ---------- Layout ---------- */
+    main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px; display: flex; flex-direction: column; gap: 22px; }
+    .stage-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .stage-head h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+    .stage-head p { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+    .verdict {
+      padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 12px;
+      background: #fff; border: 1px solid var(--line); color: var(--muted);
+    }
+    .verdict.allow { background: var(--green-soft); border-color: #86EFAC; color: #15803D; }
+    .verdict.deny { background: var(--red-soft); border-color: #FCA5A5; color: #B91C1C; }
+    .verdict.run { background: var(--blue-soft); border-color: #93C5FD; color: #1D4ED8; }
+
+    /* ---------- Pipeline ---------- */
+    .pipe-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .pipe {
+      position: relative;
+      min-width: 1100px;
+      height: 190px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+    }
+    .track {
+      position: absolute; left: 12px; right: 12px; top: 50%; height: 3px;
+      transform: translateY(-50%);
+      background: repeating-linear-gradient(90deg, #CBD5E1 0 8px, transparent 8px 14px);
+      z-index: 0;
+    }
+    .fill {
+      position: absolute; left: 12px; top: 50%; height: 3px; width: 0;
+      transform: translateY(-50%);
+      background: var(--green);
+      border-radius: 3px;
+      z-index: 1;
+    }
+    .dot {
+      position: absolute; top: 50%; left: 5px; width: 14px; height: 14px;
+      border-radius: 50%;
+      transform: translateY(-50%);
+      background: var(--blue);
+      box-shadow: 0 0 0 5px rgba(59,130,246,0.22);
+      z-index: 2;
+      opacity: 0;
+      transition: background 0.2s, box-shadow 0.2s, opacity 0.2s;
+    }
+    .dot.show { opacity: 1; }
+    .dot.ok { background: var(--green); box-shadow: 0 0 0 5px rgba(34,197,94,0.25); }
+    .dot.stop { background: var(--red); box-shadow: 0 0 0 6px rgba(239,68,68,0.28); }
+
+    .node {
+      position: relative;
+      z-index: 3;
+      width: 152px;
+      background: var(--card);
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 12px 11px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 6px 16px rgba(17,24,39,0.05);
+      transition: border-color 0.25s, box-shadow 0.25s, transform 0.2s, opacity 0.25s;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .node:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,0.06), 0 10px 22px rgba(17,24,39,0.08); }
+    .node.selected { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .node-top { display: flex; align-items: center; justify-content: space-between; }
+    .ic {
+      width: 32px; height: 32px; border-radius: 9px; background: #F3F4F6;
+      display: grid; place-items: center; font-size: 16px;
+      transition: background 0.25s;
+    }
+    .badge {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: #F3F4F6; color: var(--muted); letter-spacing: 0.02em;
+    }
+    .node-title { font-weight: 800; font-size: 13px; }
+    .node-role { font-size: 11px; color: var(--muted); margin-top: -4px; }
+    .node-sum {
+      font-size: 11px; color: #374151; min-height: 32px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      border-top: 1px dashed var(--line); padding-top: 6px;
+    }
+
+    .node.active { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(59,130,246,0.18); }
+    .node.pass { border-color: var(--green); box-shadow: 0 0 0 4px rgba(34,197,94,0.14); }
+    .node.pass .ic { background: var(--green-soft); }
+    .node.pass .badge { background: var(--green-soft); color: #15803D; }
+    .node.warn { border-color: var(--amber); box-shadow: 0 0 0 4px rgba(245,158,11,0.16); }
+    .node.warn .ic { background: var(--amber-soft); }
+    .node.warn .badge { background: var(--amber-soft); color: #B45309; }
+    .node.deny { border-color: var(--red); box-shadow: 0 0 0 4px rgba(239,68,68,0.18); }
+    .node.deny .ic { background: var(--red-soft); }
+    .node.deny .badge { background: var(--red-soft); color: #B91C1C; }
+    .node.shake { animation: shake 0.55s cubic-bezier(.36,.07,.19,.97) both; }
+    .node.skipped { opacity: 0.42; }
+
+    @keyframes shake {
+      10%, 90% { transform: translateX(-2px); }
+      20%, 80% { transform: translateX(4px); }
+      30%, 50%, 70% { transform: translateX(-7px); }
+      40%, 60% { transform: translateX(7px); }
+    }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 11.5px; margin-top: 6px; padding-left: 4px; }
+    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+    /* ---------- Explain ---------- */
+    .explain {
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+      padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .explain .ex-ic { font-size: 18px; line-height: 1; margin-top: 2px; }
+    .explain h3 { font-size: 13.5px; font-weight: 800; }
+    .explain p { color: #374151; font-size: 12.5px; margin-top: 3px; }
+    .explain.allow { border-color: #86EFAC; background: #F0FDF4; }
+    .explain.deny { border-color: #FCA5A5; background: #FEF2F2; }
+
+    /* ---------- Scenarios ---------- */
+    .sec-title { font-size: 13px; font-weight: 800; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+    .sec-title span { font-weight: 500; color: var(--muted); font-size: 12px; }
+    .sc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .sc {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px 13px; text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; gap: 5px;
+      border-left: 4px solid var(--green);
+      transition: box-shadow 0.2s, transform 0.15s, border-color 0.2s;
+    }
+    .sc:hover { box-shadow: 0 6px 16px rgba(17,24,39,0.08); transform: translateY(-1px); }
+    .sc.deny { border-left-color: var(--red); }
+    .sc.warn { border-left-color: var(--amber); }
+    .sc.on { box-shadow: 0 0 0 2px var(--blue); }
+    .sc:disabled { cursor: wait; opacity: 0.7; }
+    .sc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .sc-title { font-weight: 800; font-size: 12.5px; }
+    .tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .tag.g { background: var(--green-soft); color: #15803D; }
+    .tag.r { background: var(--red-soft); color: #B91C1C; }
+    .tag.a { background: var(--amber-soft); color: #B45309; }
+    .tag.b { background: var(--blue-soft); color: #1D4ED8; }
+    .tag.n { background: #F3F4F6; color: var(--muted); }
+    .sc-meaning { font-size: 11.5px; color: var(--muted); }
+    .sc-meaning b { color: #374151; }
+
+    /* ---------- Drawer ---------- */
+    .scrim { position: fixed; inset: 0; background: rgba(17,24,39,0.18); opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 30; }
+    .scrim.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; right: 0; height: 100vh; width: 440px; max-width: 92vw;
+      background: #fff; border-left: 1px solid var(--line);
+      box-shadow: -12px 0 32px rgba(17,24,39,0.12);
+      transform: translateX(100%); transition: transform 0.3s cubic-bezier(.2,.8,.2,1);
+      z-index: 31; display: flex; flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .dr-head { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .dr-head h2 { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .dr-head p { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .x { border: none; background: #F3F4F6; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 15px; color: #4B5563; }
+    .dr-body { padding: 16px 18px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+    .blk h4 { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 7px; }
+    .kv { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .kv td { padding: 6px 0; border-bottom: 1px solid #F3F4F6; vertical-align: top; }
+    .kv td:first-child { color: var(--muted); width: 38%; font-family: ui-monospace, monospace; font-size: 11.5px; }
+    .kv td:last-child { font-weight: 600; word-break: break-all; }
+    pre.json {
+      background: #F9FAFB; border: 1px solid var(--line); border-radius: 10px;
+      padding: 10px 12px; font-size: 11px; color: #1F2937; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+    }
+    .note { font-size: 12px; color: #374151; background: #F9FAFB; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .note.allow { background: #F0FDF4; border-color: #86EFAC; }
+    .note.deny { background: #FEF2F2; border-color: #FCA5A5; }
+    .note.warn { background: #FFFBEB; border-color: #FCD34D; }
+    .tuple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tuple div { background: #F9FAFB; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
+    .tuple small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 700; }
+    .tuple code { font-size: 11.5px; font-weight: 700; word-break: break-all; }
+    .prow {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin-bottom: 5px;
+      font-size: 11.5px; background: #fff;
+    }
+    .prow code { font-size: 11.5px; }
+    .prow.match { border-color: var(--green); background: #F0FDF4; }
+    .prow.held { border-color: #93C5FD; background: #EFF6FF; }
+    .prow.off { opacity: 0.55; }
+    .empty { color: var(--muted); font-size: 12px; }
+
+    @media (max-width: 900px) {
+      .sc-grid { grid-template-columns: 1fr; }
+      main { padding: 20px 14px 40px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">🛡️ mcp_atlassian_confluence_ReBAC <small>Request Pipeline</small></div>
+
+    <div style="display:flex;align-items:center;">
+      <span class="seg-label">SSO 로그인</span>
+      <div class="seg" id="seg-user">
+        <button data-user="user_b" onclick="ssoLogin('user_b')">사용자 B</button>
+        <button data-user="user_a" onclick="ssoLogin('user_a')">사용자 A</button>
+        <button data-user="admin" onclick="ssoLogin('admin')">관리자</button>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;">
+      <span class="seg-label">IAM 권한 변경</span>
+      <div class="seg" id="seg-iam">
+        <button data-cfr="CFR 303" onclick="setIam('CFR 303')">CFR 303</button>
+        <button data-cfr="CFR 202" onclick="setIam('CFR 202')">CFR 202</button>
+        <button data-cfr="CFR 101" onclick="setIam('CFR 101')">CFR 101</button>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <a href="/docs" target="_blank">API Docs ↗</a>
+  </header>
+
+  <main>
+    <!-- Pipeline Stage -->
+    <section>
+      <div class="stage-head">
+        <div>
+          <h1>요청이 흐르는 경로</h1>
+          <p>아래 시나리오를 실행하면 요청이 선을 따라 이동합니다. 노드를 클릭하면 JWT·정책 매칭 등 상세 정보가 열립니다.</p>
+        </div>
+        <div class="verdict" id="verdict">대기 중</div>
+      </div>
+
+      <div class="pipe-scroll">
+        <div class="pipe" id="pipe">
+          <div class="track"></div>
+          <div class="fill" id="fill"></div>
+          <div class="dot" id="dot"></div>
+
+          <button class="node" id="n-sso" onclick="openDrawer('sso')">
+            <div class="node-top"><div class="ic">🔐</div><span class="badge">대기</span></div>
+            <div class="node-title">사내 SSO</div>
+            <div class="node-role">JWT 서명 검증</div>
+            <div class="node-sum">로그인 대기</div>
+          </button>
+
+          <button class="node" id="n-agent" onclick="openDrawer('agent')">
+            <div class="node-top"><div class="ic">🤖</div><span class="badge">대기</span></div>
+            <div class="node-title">AI Agent</div>
+            <div class="node-role">툴 호출 인자 (비신뢰)</div>
+            <div class="node-sum">-</div>
+          </button>
+
+          <button class="node" id="n-mcp" onclick="openDrawer('mcp')">
+            <div class="node-top"><div class="ic">🧩</div><span class="badge">대기</span></div>
+            <div class="node-title">MCP Server</div>
+            <div class="node-role">SSO 신원 강제 바인딩</div>
+            <div class="node-sum">-</div>
+          </button>
+
+          <button class="node" id="n-iam" onclick="openDrawer('iam')">
+            <div class="node-top"><div class="ic">🪪</div><span class="badge">대기</span></div>
+            <div class="node-title">사내 IAM</div>
+            <div class="node-role">CFR 기능권한 조회</div>
+            <div class="node-sum">-</div>
+          </button>
+
+          <button class="node" id="n-casbin" onclick="openDrawer('casbin')">
+            <div class="node-top"><div class="ic">⚖️</div><span class="badge">대기</span></div>
+            <div class="node-title">Apache Casbin</div>
+            <div class="node-role">ReBAC 정책 판정</div>
+            <div class="node-sum">-</div>
+          </button>
+
+          <button class="node" id="n-confluence" onclick="openDrawer('confluence')">
+            <div class="node-top"><div class="ic">📘</div><span class="badge">대기</span></div>
+            <div class="node-title">Confluence</div>
+            <div class="node-role">App Token 실행</div>
+            <div class="node-sum">-</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span><i style="background:var(--green)"></i>통과</span>
+        <span><i style="background:var(--amber)"></i>경고 (위조 감지 후 무시)</span>
+        <span><i style="background:var(--red)"></i>차단 (요청 중단)</span>
+        <span><i style="background:#D1D5DB"></i>미도달</span>
+      </div>
+    </section>
+
+    <!-- Result Explanation -->
+    <section class="explain" id="explain">
+      <div class="ex-ic" id="ex-ic">💡</div>
+      <div>
+        <h3 id="ex-title">시나리오를 선택하세요</h3>
+        <p id="ex-body">각 시나리오는 "누가(SSO 사용자) 무엇을(Confluence 공간) 요청했을 때 MCP가 앱 토큰의 전체 권한을 그대로 쓰지 않고, 사용자 권한으로 제한하는가"를 검증합니다.</p>
+      </div>
+    </section>
+
+    <!-- Scenarios -->
+    <section>
+      <div class="sec-title">테스트 시나리오 <span>각 카드는 무엇을 검증하는지 함께 표시합니다</span></div>
+      <div class="sc-grid" id="sc-grid"></div>
+    </section>
+  </main>
+
+  <div class="scrim" id="scrim" onclick="closeDrawer()"></div>
+  <aside class="drawer" id="drawer">
+    <div class="dr-head">
+      <div>
+        <h2 id="dr-title">-</h2>
+        <p id="dr-sub">-</p>
+      </div>
+      <button class="x" onclick="closeDrawer()">✕</button>
+    </div>
+    <div class="dr-body" id="dr-body"></div>
+  </aside>
+
+  <script>
+    const ORDER = ['sso', 'agent', 'mcp', 'iam', 'casbin', 'confluence'];
+    const NODE_META = {
+      sso: { icon: '🔐', title: '사내 SSO', sub: 'OIDC/JWT 토큰 검증으로 "실제 요청자"를 확정합니다' },
+      agent: { icon: '🤖', title: 'AI Agent', sub: 'LLM이 MCP 툴에 넘긴 인자 — 위조될 수 있어 신뢰하지 않습니다' },
+      mcp: { icon: '🧩', title: 'MCP Server', sub: '툴 인자 대신 SSO 신원을 호출자로 강제 적용합니다' },
+      iam: { icon: '🪪', title: '사내 IAM', sub: 'SSO 사용자의 최신 기능권한(CFR)을 조회해 Casbin에 동기화합니다' },
+      casbin: { icon: '⚖️', title: 'Apache Casbin', sub: '요청 (sub, obj, act)을 정책과 매칭해 허용/차단을 판정합니다' },
+      confluence: { icon: '📘', title: 'Confluence', sub: '전체 권한 App Token — 인가된 범위에서만 호출됩니다' },
+    };
+
+    const SCENARIOS = [
+      {
+        key: 'read_b', type: 'allow', tag: ['정상 조회', 'g'],
+        title: 'B공간 문서 조회',
+        tool: 'get_page', args: { pageId: 'PAGE-B-01' },
+        space: 'SPACE_B', act: 'read', obj: 'page:PAGE-B-01 → space:SPACE_B',
+        meaning: '사용자 B(<b>CFR 303</b>)가 <b>자기 팀 공간</b> 문서를 정상적으로 읽을 수 있는지 확인합니다.',
+      },
+      {
+        key: 'read_a', type: 'deny', tag: ['대리인 혼동 차단', 'r'],
+        title: 'A공간 기밀 문서 조회',
+        tool: 'get_page', args: { pageId: 'PAGE-A-01' },
+        space: 'SPACE_A', act: 'read', obj: 'page:PAGE-A-01 → space:SPACE_A',
+        meaning: 'App Token은 A공간을 읽을 수 있지만, <b>사용자 B 요청이면 Casbin이 막아야</b> 합니다. 이 프로젝트의 핵심 검증입니다.',
+      },
+      {
+        key: 'spoof', type: 'warn', tag: ['신원 위조 차단', 'a'],
+        title: 'Agent가 userId="admin" 위조',
+        tool: 'get_page', args: { pageId: 'PAGE-A-01' }, spoof: 'admin',
+        space: 'SPACE_A', act: 'read', obj: 'page:PAGE-A-01 → space:SPACE_A',
+        meaning: '프롬프트 인젝션으로 Agent가 관리자를 사칭해도, MCP가 <b>SSO 신원만 신뢰</b>해 차단하는지 확인합니다.',
+      },
+      {
+        key: 'search', type: 'allow', tag: ['검색 범위 격리', 'b'],
+        title: '공간 지정 없이 전체 검색',
+        tool: 'search_pages', args: { query: '' },
+        space: 'ALL', act: 'search', obj: 'space:* (허용 공간으로 축소)',
+        meaning: '전체 검색을 요청해도 결과가 <b>허용된 공간으로만 자동 축소</b>되는지(CQL 스코핑) 확인합니다.',
+      },
+      {
+        key: 'write_b', type: 'allow', tag: ['쓰기 허용', 'g'],
+        title: 'B공간에 문서 작성',
+        tool: 'create_page', args: { spaceKey: 'SPACE_B', title: 'B팀 운영 노트', body: 'CFR 303 권한으로 작성' },
+        space: 'SPACE_B', act: 'write', obj: 'space:SPACE_B',
+        meaning: '<b>write</b> 권한이 정책과 일치할 때 문서가 생성되고, 새 페이지의 ReBAC 관계(g2)가 등록되는지 확인합니다.',
+      },
+      {
+        key: 'write_a', type: 'deny', tag: ['쓰기 차단', 'r'],
+        title: 'A공간에 무단 작성',
+        tool: 'create_page', args: { spaceKey: 'SPACE_A', title: '무단 작성', body: '차단 테스트' },
+        space: 'SPACE_A', act: 'write', obj: 'space:SPACE_A',
+        meaning: '타 팀 공간 쓰기 시도가 <b>Confluence API 호출 전에</b> 차단되는지 확인합니다.',
+      },
+    ];
+
+    let token = null;
+    let login = null;          // /sso/login 응답
+    let iamCatalog = [];       // /iam/permissions
+    let policies = null;       // /authz/policies
+    let lastRun = null;        // { sc, data, nodes }
+    let busy = false;
+    let openId = null;
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    /* ---------------- Scenario cards ---------------- */
+    function renderScenarios() {
+      $('sc-grid').innerHTML = SCENARIOS.map((s) => `
+        <button class="sc ${s.type === 'allow' ? '' : s.type}" id="sc-${s.key}" onclick="runScenario('${s.key}')">
+          <div class="sc-head">
+            <span class="sc-title">${s.title}</span>
+            <span class="tag ${s.tag[1]}">${s.tag[0]}</span>
+          </div>
+          <div class="sc-meaning">${s.meaning}</div>
+        </button>
+      `).join('');
+    }
+
+    /* ---------------- SSO / IAM ---------------- */
+    function decodeJwt(t) {
+      const part = (s) => {
+        const b64 = s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=');
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        return JSON.parse(new TextDecoder().decode(bytes));
+      };
+      const [h, p] = t.split('.');
+      return { header: part(h), payload: part(p) };
+    }
+
+    async function ssoLogin(userId) {
+      if (busy) return;
+      const res = await fetch('/sso/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || 'SSO 로그인 실패');
+
+      token = data.accessToken;
+      login = data;
+      lastRun = null;
+
+      document.querySelectorAll('#seg-user button').forEach((b) => b.classList.toggle('on', b.dataset.user === userId));
+      syncIamSeg(data.iamPermissions);
+      resetPipeline();
+      setNodeSummary('sso', `${data.identity.sub} 로그인됨`);
+      setExplain('💡', `${data.identity.displayName} (${data.identity.sub}) 로 SSO 로그인했습니다`,
+        `IAM 기능권한 <b>${esc(data.iamPermissions.join(', '))}</b> 기준으로 시나리오가 실행됩니다. 사내 SSO 노드를 클릭하면 발급된 JWT를 볼 수 있습니다.`);
+      policies = await fetch('/authz/policies').then((r) => r.json());
+      if (openId) openDrawer(openId);
+    }
+
+    function syncIamSeg(cfrs) {
+      document.querySelectorAll('#seg-iam button').forEach((b) => b.classList.toggle('on', cfrs.includes(b.dataset.cfr)));
+    }
+
+    async function setIam(cfr) {
+      if (busy || !login) return;
+      const user = login.identity.sub;
+      const res = await fetch(`/iam/users/${user}/permissions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissionCodes: [cfr] }),
+      });
+      if (!res.ok) return;
+      login.iamPermissions = [cfr];
+      syncIamSeg([cfr]);
+      resetPipeline();
+      lastRun = null;
+      setExplain('🪪', `사내 IAM에서 ${user}의 권한이 ${cfr}로 바뀌었습니다`,
+        '로그아웃 없이 다음 요청부터 Casbin이 새 권한을 반영하는지, 같은 시나리오를 다시 실행해 비교해 보세요. (예: CFR 202로 바꾸면 A공간 조회가 허용됩니다)');
+      if (openId) openDrawer(openId);
+    }
+
+    /* ---------------- Pipeline visuals ---------------- */
+    function nodeEl(id) { return $('n-' + id); }
+
+    function setNodeSummary(id, text) { nodeEl(id).querySelector('.node-sum').textContent = text; }
+
+    function setNodeState(id, state, badgeText, summary) {
+      const el = nodeEl(id);
+      el.classList.remove('active', 'pass', 'warn', 'deny', 'skipped', 'shake');
+      if (state) el.classList.add(state);
+      el.querySelector('.badge').textContent = badgeText;
+      if (summary !== undefined) setNodeSummary(id, summary);
+    }
+
+    function resetPipeline() {
+      ORDER.forEach((id) => setNodeState(id, null, '대기', id === 'sso' && login ? `${login.identity.sub} 로그인됨` : '-'));
+      setDotX(12);
+      $('dot').className = 'dot';
+      $('fill').style.width = '0px';
+      $('fill').style.background = 'var(--green)';
+      $('verdict').className = 'verdict';
+      $('verdict').textContent = '대기 중';
+    }
+
+    function setDotX(x) {
+      $('dot').style.left = (x - 7) + 'px';
+      $('fill').style.width = Math.max(0, x - 12) + 'px';
+    }
+
+    function tween(from, to, ms) {
+      return new Promise((resolve) => {
+        const t0 = performance.now();
+        const step = (t) => {
+          const p = Math.min(1, (t - t0) / ms);
+          const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          setDotX(from + (to - from) * e);
+          if (p < 1) requestAnimationFrame(step); else resolve();
+        };
+        requestAnimationFrame(step);
+      });
+    }
+
+    /* 서버 5단계 트레이스 → 화면 6노드(SSO/Agent/MCP/IAM/Casbin/Confluence)로 변환 */
+    function deriveNodes(data, sc) {
+      const by = Object.fromEntries((data.steps || []).map((s) => [s.id, s]));
+      const mcp = by.mcp || { detail: {} };
+      const caller = mcp.detail.enforcedCaller || login.identity.sub;
+      const spoofed = !!mcp.detail.spoofBlocked;
+      const iam = by.iam || { detail: {} };
+      const cfrs = iam.detail.permissionCodes || [];
+      const casbinStep = by.casbin || { status: 'deny' };
+      const allowed = casbinStep.status === 'pass';
+
+      return {
+        sso: { status: 'pass', badge: 'PASS', sum: `${caller} 인증 확인` },
+        agent: spoofed
+          ? { status: 'warn', badge: 'WARN', sum: `userId="${sc.spoof}" 위조 인자` }
+          : { status: 'pass', badge: 'PASS', sum: `${sc.tool}(${Object.values(sc.args)[0] ?? ''})` },
+        mcp: { status: 'pass', badge: 'PASS', sum: spoofed ? `위조 무시 → ${caller} 적용` : `호출자 = ${caller}` },
+        iam: { status: 'pass', badge: 'PASS', sum: `${cfrs.join(', ')} · ${iam.detail.team || ''}` },
+        casbin: allowed
+          ? { status: 'pass', badge: 'ALLOW', sum: `${sc.act} 정책 일치` }
+          : { status: 'deny', badge: 'DENY', sum: `${sc.space} ${sc.act} 정책 없음` },
+        confluence: allowed
+          ? { status: 'pass', badge: 'PASS', sum: 'App Token 제한 실행' }
+          : { status: 'skipped', badge: '미호출', sum: '호출 안 됨 (데이터 보호)' },
+      };
+    }
+
+    async function animate(nodes) {
+      const dot = $('dot');
+      let x = 12;
+      setDotX(x);
+      dot.className = 'dot show';
+
+      for (const id of ORDER) {
+        const el = nodeEl(id);
+        const left = el.offsetLeft - 12;
+        await tween(x, left, Math.max(260, (left - x) * 2.4));
+        x = left;
+
+        el.classList.add('active');
+        await sleep(220);
+        el.classList.remove('active');
+
+        const st = nodes[id];
+        if (st.status === 'deny') {
+          setNodeState(id, 'deny', st.badge, st.sum);
+          void el.offsetWidth;
+          el.classList.add('shake');
+          dot.className = 'dot show stop';
+          $('fill').style.background = 'linear-gradient(90deg, var(--green) 0%, var(--green) 80%, var(--red) 100%)';
+          const rest = ORDER.slice(ORDER.indexOf(id) + 1);
+          rest.forEach((rid) => setNodeState(rid, 'skipped', nodes[rid].badge, nodes[rid].sum));
+          return false;
+        }
+
+        setNodeState(id, st.status, st.badge, st.sum);
+        if (id !== 'confluence') {
+          const right = el.offsetLeft + el.offsetWidth + 12;
+          await tween(x, right, 280);
+          x = right;
+        }
+      }
+      dot.className = 'dot show ok';
+      return true;
+    }
+
+    async function runScenario(key) {
+      if (busy) return;
+      if (!token) await ssoLogin('user_b');
+      busy = true;
+      document.querySelectorAll('.sc').forEach((b) => { b.disabled = true; b.classList.toggle('on', b.id === 'sc-' + key); });
+
+      const sc = SCENARIOS.find((s) => s.key === key);
+      resetPipeline();
+      $('verdict').className = 'verdict run';
+      $('verdict').textContent = '요청 진행 중…';
+      setExplain('⏳', `"${sc.title}" 실행 중`, sc.meaning);
+
+      try {
+        const res = await fetch('/api/flow/simulate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ toolName: sc.tool, arguments: sc.args, spoofedUserId: sc.spoof || null }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+
+        policies = data.policies;
+        const nodes = deriveNodes(data, sc);
+        lastRun = { sc, data, nodes };
+        await animate(nodes);
+        renderVerdict(sc, data);
+        if (openId) openDrawer(openId);
+      } catch (err) {
+        setExplain('⚠️', '요청 실패', esc(err.message));
+        $('verdict').className = 'verdict deny';
+        $('verdict').textContent = '오류';
+      } finally {
+        busy = false;
+        document.querySelectorAll('.sc').forEach((b) => { b.disabled = false; });
+      }
+    }
+
+    function setExplain(icon, title, html, kind) {
+      $('explain').className = 'explain' + (kind ? ' ' + kind : '');
+      $('ex-ic').textContent = icon;
+      $('ex-title').textContent = title;
+      $('ex-body').innerHTML = html;
+    }
+
+    function renderVerdict(sc, data) {
+      const user = lastRun.data.steps.find((s) => s.id === 'mcp')?.detail.enforcedCaller || login.identity.sub;
+      const cfrs = (lastRun.data.steps.find((s) => s.id === 'iam')?.detail.permissionCodes || []).join(', ');
+      if (data.allowed) {
+        $('verdict').className = 'verdict allow';
+        $('verdict').textContent = 'ALLOW · 정상 실행';
+        let extra = '';
+        if (sc.key === 'search' && data.result) {
+          extra = ` 검색 범위가 <b>${esc(data.result.scopedSpaces.join(', '))}</b>로 자동 축소되어 ${data.result.count}건만 반환되었습니다.`;
+        }
+        setExplain('✅', `허용됨 — ${sc.title}`,
+          `SSO 사용자 <b>${esc(user)}</b>의 권한 <b>${esc(cfrs)}</b>가 Casbin 정책과 일치해, App Token이 이 범위 안에서만 실행되었습니다.${extra}`, 'allow');
+      } else {
+        $('verdict').className = 'verdict deny';
+        $('verdict').textContent = 'DENY · Casbin에서 차단';
+        const spoofNote = sc.spoof
+          ? ` Agent가 보낸 <code>userId="${esc(sc.spoof)}"</code>는 무시되고 SSO 신원 <b>${esc(user)}</b>로 판정되었습니다.`
+          : '';
+        setExplain('🛑', `차단됨 — ${sc.title}`,
+          `<b>${esc(user)}</b>의 권한 <b>${esc(cfrs)}</b>에는 <b>${esc(sc.space)}</b> 공간의 <b>${esc(sc.act)}</b> 정책이 없습니다. ` +
+          `Confluence는 호출되지 않아 App Token의 전체 권한이 새어나가지 않았습니다.${spoofNote} Casbin 노드를 눌러 매칭 과정을 확인하세요.`, 'deny');
+      }
+    }
+
+    /* ---------------- Drawer ---------------- */
+    function openDrawer(id) {
+      openId = id;
+      ORDER.forEach((n) => nodeEl(n).classList.toggle('selected', n === id));
+      const meta = NODE_META[id];
+      $('dr-title').innerHTML = `${meta.icon} ${meta.title}`;
+      $('dr-sub').textContent = meta.sub;
+      $('dr-body').innerHTML = DRAWERS[id]();
+      $('drawer').classList.add('open');
+      $('scrim').classList.add('open');
+    }
+
+    function closeDrawer() {
+      openId = null;
+      ORDER.forEach((n) => nodeEl(n).classList.remove('selected'));
+      $('drawer').classList.remove('open');
+      $('scrim').classList.remove('open');
+    }
+
+    const kv = (rows) => `<table class="kv">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table>`;
+    const block = (title, html) => `<div class="blk"><h4>${esc(title)}</h4>${html}</div>`;
+    const json = (o) => `<pre class="json">${esc(JSON.stringify(o, null, 2))}</pre>`;
+    const needRun = () => `<div class="empty">시나리오를 실행하면 이 단계의 상세 정보가 표시됩니다.</div>`;
+    const step = (id) => lastRun?.data.steps.find((s) => s.id === id);
+    const fmtTime = (sec) => new Date(sec * 1000).toLocaleString('ko-KR');
+
+    const DRAWERS = {
+      sso() {
+        if (!token) return needRun();
+        const { header, payload } = decodeJwt(token);
+        return [
+          block('검증 결과', `<div class="note allow">✅ 서명(${esc(header.alg)})·발급자(iss)·대상(aud)·만료(exp) 검증 통과. 이후 모든 단계는 이 토큰의 <b>sub = ${esc(payload.sub)}</b>를 요청자로 사용합니다.</div>`),
+          block('JWT Claims', kv([
+            ['sub', esc(payload.sub)],
+            ['displayName', esc(payload.displayName)],
+            ['team', esc(payload.team)],
+            ['iss', esc(payload.iss)],
+            ['aud', esc(payload.aud)],
+            ['jti', esc(payload.jti)],
+            ['iat', esc(fmtTime(payload.iat))],
+            ['exp', esc(fmtTime(payload.exp))],
+          ])),
+          block('JWT Header', json(header)),
+          block('Access Token (Authorization: Bearer)', `<pre class="json">${esc(token)}</pre>`),
+        ].join('');
+      },
+
+      agent() {
+        const s = step('mcp');
+        if (!s) return needRun();
+        const d = s.detail;
+        const sc = lastRun.sc;
+        const note = d.spoofBlocked
+          ? `<div class="note warn">⚠️ Agent가 <code>userId="${esc(sc.spoof)}"</code>를 넣어 다른 사람으로 요청했습니다. 프롬프트 인젝션 등으로 LLM 출력은 조작될 수 있으므로 <b>이 값은 권한 판단에 쓰이지 않습니다.</b></div>`
+          : `<div class="note">Agent가 보낸 인자입니다. 정상 요청이라도 MCP는 이 값을 신뢰하지 않고 SSO 신원으로 다시 확정합니다.</div>`;
+        return [
+          block('신뢰 수준', note),
+          block('호출 정보', kv([
+            ['tool', `<code>${esc(d.toolName)}</code>`],
+            ['Agent가 주장한 사용자', esc(d.rawArguments.userId || '(미지정)')],
+          ])),
+          block('툴 인자 (rawArguments)', json(d.rawArguments)),
+        ].join('');
+      },
+
+      mcp() {
+        const s = step('mcp');
+        if (!s) return needRun();
+        const d = s.detail;
+        const claimed = d.rawArguments.userId;
+        return [
+          block('신원 결정', kv([
+            ['Agent 인자 userId', esc(claimed || '(없음)')],
+            ['SSO JWT sub', `<b>${esc(d.enforcedCaller)}</b>`],
+            ['최종 적용 호출자', `<b style="color:#15803D">${esc(d.enforcedCaller)}</b>`],
+            ['위조 차단 여부', d.spoofBlocked ? '<span class="tag a">위조 감지 → 무시</span>' : '<span class="tag n">해당 없음</span>'],
+          ])),
+          block('동작 원리', `<div class="note">FastAPI 미들웨어가 요청의 <code>Authorization: Bearer</code>를 검증해 <code>sub</code>를 ContextVar에 저장합니다. MCP 툴은 이 값이 있으면 <b>툴 인자의 userId를 무시</b>하므로, Agent가 무엇을 보내든 요청자는 바뀌지 않습니다.</div>`),
+        ].join('');
+      },
+
+      iam() {
+        const s = step('iam');
+        const cfrs = s ? s.detail.permissionCodes : (login?.iamPermissions || []);
+        const rows = iamCatalog.map((p) => {
+          const held = cfrs.includes(p.code);
+          return `<div class="prow ${held ? 'held' : 'off'}">
+            <span><b>${esc(p.code)}</b> · ${esc(p.name)}<br><small style="color:var(--muted)">${esc(p.scopeDescription)}</small></span>
+            <span class="tag ${held ? 'b' : 'n'}">${held ? '보유' : '미보유'}</span>
+          </div>`;
+        }).join('');
+        return [
+          s ? block('조회된 사용자', kv([
+            ['userId', esc(s.detail.userId)],
+            ['이름', esc(s.detail.displayName)],
+            ['팀', esc(s.detail.team)],
+            ['보유 기능권한', `<b>${esc(cfrs.join(', '))}</b>`],
+          ])) : block('현재 로그인 사용자', kv([['보유 기능권한', `<b>${esc(cfrs.join(', '))}</b>`]])),
+          block('IAM 기능권한 목록', rows || '<div class="empty">-</div>'),
+          block('Casbin 동기화', `<div class="note">매 요청마다 위 권한을 <code>g, ${esc(s?.detail.userId || login?.identity.sub)}, ${esc(cfrs.join(' / '))}</code> 로 Casbin에 다시 등록합니다. IAM에서 권한이 바뀌면 다음 요청부터 바로 반영됩니다.</div>`),
+        ].join('');
+      },
+
+      casbin() {
+        if (!lastRun) return needRun();
+        const { sc, data } = lastRun;
+        const user = step('mcp').detail.enforcedCaller;
+        const cfrs = step('iam').detail.permissionCodes;
+        const pol = data.policies || policies || { p: [], g: [], g2: [] };
+
+        const pRows = pol.p.map((p) => {
+          const held = cfrs.includes(p[0]);
+          const objOk = sc.space === 'ALL' ? true : (p[1] === 'space:*' || p[1] === 'space:' + sc.space);
+          const actOk = p[2] === '*' || p[2] === sc.act;
+          const match = held && objOk && actOk;
+          const cls = match ? 'match' : held ? 'held' : 'off';
+          const tag = match ? '<span class="tag g">매칭</span>'
+            : held ? `<span class="tag b">보유 · ${!objOk ? '공간 불일치' : '액션 불일치'}</span>`
+            : '<span class="tag n">미보유</span>';
+          return `<div class="prow ${cls}"><code>p, ${esc(p.join(', '))}</code>${tag}</div>`;
+        }).join('');
+
+        const gRows = pol.g.filter((g) => g[0] === user)
+          .map((g) => `<div class="prow held"><code>g, ${esc(g.join(', '))}</code><span class="tag b">사용자 ↔ 권한</span></div>`).join('')
+          || '<div class="empty">없음</div>';
+
+        const pageId = sc.args.pageId;
+        const g2Rows = pageId
+          ? (pol.g2.filter((g) => g[0] === 'page:' + pageId)
+              .map((g) => `<div class="prow"><code>g2, ${esc(g.join(', '))}</code><span class="tag n">페이지 ↔ 공간</span></div>`).join('')
+              || '<div class="empty">관계 미등록</div>')
+          : '<div class="empty">이 요청은 공간 단위로 판정합니다 (페이지 관계 불필요)</div>';
+
+        const verdict = data.allowed
+          ? `<div class="note allow">✅ <b>ALLOW</b> — ${esc(user)}의 ${esc(cfrs.join(', '))} 권한에 위 초록색 정책이 매칭되었습니다.</div>`
+          : `<div class="note deny">🛑 <b>DENY</b> — ${esc(cfrs.join(', '))} 권한에 <b>${esc(sc.space)} / ${esc(sc.act)}</b>를 허용하는 정책이 없습니다. Confluence 호출 전에 중단되었습니다.</div>`;
+
+        return [
+          block('판정 결과', verdict),
+          block('요청 튜플 r = (sub, obj, act)', `<div class="tuple">
+            <div><small>sub</small><code>${esc(user)}</code></div>
+            <div><small>obj</small><code>${esc(sc.obj)}</code></div>
+            <div><small>act</small><code>${esc(sc.act)}</code></div>
+          </div>`),
+          block('① g : 사용자 → IAM 기능권한', gRows),
+          block('② g2 : 페이지 → 소속 공간 (ReBAC)', g2Rows),
+          block('③ p : 기능권한 → 공간·액션 정책', pRows),
+          block('Matcher', `<pre class="json">g(r.sub, p.sub) && (globMatch(r.obj, p.obj) || g2(r.obj, p.obj)) && globMatch(r.act, p.act)</pre>`),
+        ].join('');
+      },
+
+      confluence() {
+        if (!lastRun) {
+          return [
+            block('App Token 정보', kv([['서비스 계정', 'mcp-service-bot'], ['토큰 원래 권한', '<span class="tag a">전체 공간 (SPACE_A, SPACE_B)</span>']])),
+            needRun(),
+          ].join('');
+        }
+        const { sc, data } = lastRun;
+        const head = block('App Token 정보', kv([
+          ['서비스 계정', 'mcp-service-bot'],
+          ['토큰 원래 권한', '<span class="tag a">전체 공간 (SPACE_A, SPACE_B)</span>'],
+          ['이번 요청 실행 여부', data.allowed ? '<span class="tag g">실행됨</span>' : '<span class="tag r">호출 안 함</span>'],
+        ]));
+        if (!data.allowed) {
+          return head + block('보호 결과', `<div class="note deny">Casbin에서 차단되어 Confluence API가 <b>한 번도 호출되지 않았습니다.</b> App Token이 볼 수 있는 ${esc(sc.space)} 데이터가 Agent에게 전달되지 않습니다.</div>`)
+            + block('차단 근거 (decision)', json(data.error));
+        }
+        let scope = '';
+        if (sc.key === 'search') {
+          scope = block('적용된 검색 범위', `<div class="note allow">CQL: <code>space in (${esc(data.result.scopedSpaces.map((k) => `"${k}"`).join(', '))})</code> 로 제한되어 ${data.result.count}건 반환</div>`);
+        }
+        return head + scope + block('Agent에게 반환된 결과', json(data.result));
+      },
+    };
+
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+    window.addEventListener('resize', () => { if (!busy && !lastRun) setDotX(12); });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      renderScenarios();
+      iamCatalog = await fetch('/iam/permissions').then((r) => r.json());
+      await ssoLogin('user_b');
+    });
+  </script>
+</body>
+</html>
